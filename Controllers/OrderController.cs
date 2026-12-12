@@ -1,0 +1,131 @@
+using LogiTrack.Data;
+using LogiTrack.DTOs;
+using LogiTrack.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace LogiTrack.Controllers;
+
+[ApiController]
+[Route("api/orders")]
+public class OrderController : ControllerBase
+{
+    private readonly LogiTrackContext _context;
+
+    public OrderController(LogiTrackContext context)
+    {
+        _context = context;
+    }
+
+    // GET: api/orders
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<Order>>> GetOrders()
+    {
+        var orders = await _context.Orders
+            .Include(order => order.Items)
+            .AsNoTracking()
+            .ToListAsync();
+
+        return Ok(orders);
+    }
+
+    // GET: api/orders/{id}
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<Order>> GetOrderById(int id)
+    {
+        var order = await _context.Orders
+            .Include(order => order.Items)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(order => order.OrderId == id);
+
+        if (order == null)
+        {
+            return NotFound(new
+            {
+                message = $"Order with ID {id} was not found."
+            });
+        }
+
+        return Ok(order);
+    }
+
+    // POST: api/orders
+    [HttpPost]
+    public async Task<ActionResult<Order>> CreateOrder(
+        CreateOrderRequest request)
+    {
+        if (request.ItemIds == null || request.ItemIds.Count == 0)
+        {
+            return BadRequest(new
+            {
+                message = "An order must contain at least one inventory item."
+            });
+        }
+
+        // Prevent duplicate inventory IDs in the same request.
+        var distinctIds = request.ItemIds.Distinct().ToList();
+
+        if (distinctIds.Count != request.ItemIds.Count)
+        {
+            return BadRequest(new
+            {
+                message = "Duplicate inventory item IDs are not allowed."
+            });
+        }
+
+        // Retrieve existing inventory records.
+        var items = await _context.InventoryItems
+            .Where(item => distinctIds.Contains(item.ItemId))
+            .ToListAsync();
+
+        // Ensure every submitted ID exists.
+        if (items.Count != distinctIds.Count)
+        {
+            var foundIds = items.Select(item => item.ItemId).ToList();
+            var missingIds = distinctIds.Except(foundIds).ToList();
+
+            return BadRequest(new
+            {
+                message = "One or more inventory items do not exist.",
+                missingItemIds = missingIds
+            });
+        }
+
+        var order = new Order
+        {
+            CustomerName = request.CustomerName,
+            DatePlaced = DateTime.Now,
+            Items = items
+        };
+
+        _context.Orders.Add(order);
+        await _context.SaveChangesAsync();
+
+        return CreatedAtAction(
+            nameof(GetOrderById),
+            new { id = order.OrderId },
+            order
+        );
+    }
+
+    // DELETE: api/orders/{id}
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> DeleteOrder(int id)
+    {
+        var order = await _context.Orders
+            .FindAsync(id);
+
+        if (order == null)
+        {
+            return NotFound(new
+            {
+                message = $"Order with ID {id} was not found."
+            });
+        }
+
+        _context.Orders.Remove(order);
+        await _context.SaveChangesAsync();
+
+        return NoContent();
+    }
+}
