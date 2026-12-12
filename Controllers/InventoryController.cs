@@ -1,8 +1,10 @@
+
 using LogiTrack.Data;
 using LogiTrack.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace LogiTrack.Controllers;
 
@@ -12,20 +14,39 @@ namespace LogiTrack.Controllers;
 public class InventoryController : ControllerBase
 {
     private readonly LogiTrackContext _context;
+    private readonly IMemoryCache _cache;
 
-    public InventoryController(LogiTrackContext context)
+    private const string InventoryCacheKey = "InventoryList";
+
+    public InventoryController(
+        LogiTrackContext context,
+        IMemoryCache cache)
     {
         _context = context;
+        _cache = cache;
     }
 
     // GET: api/inventory
     // Any authenticated user can view inventory.
+    // Inventory data is cached for 30 seconds.
     [HttpGet]
     public async Task<ActionResult<IEnumerable<InventoryItem>>> GetInventory()
     {
+        if (_cache.TryGetValue(
+            InventoryCacheKey,
+            out List<InventoryItem>? cachedItems))
+        {
+            return Ok(cachedItems);
+        }
+
         var items = await _context.InventoryItems
             .AsNoTracking()
             .ToListAsync();
+
+        var cacheOptions = new MemoryCacheEntryOptions()
+            .SetAbsoluteExpiration(TimeSpan.FromSeconds(30));
+
+        _cache.Set(InventoryCacheKey, items, cacheOptions);
 
         return Ok(items);
     }
@@ -41,6 +62,9 @@ public class InventoryController : ControllerBase
 
         _context.InventoryItems.Add(item);
         await _context.SaveChangesAsync();
+
+        // Remove cached inventory so the next GET fetches fresh data.
+        _cache.Remove(InventoryCacheKey);
 
         return Created("/api/inventory", item);
     }
@@ -75,6 +99,9 @@ public class InventoryController : ControllerBase
 
         _context.InventoryItems.Remove(item);
         await _context.SaveChangesAsync();
+
+        // Remove cached inventory so the next GET fetches fresh data.
+        _cache.Remove(InventoryCacheKey);
 
         return NoContent();
     }

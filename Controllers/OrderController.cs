@@ -1,3 +1,4 @@
+
 using LogiTrack.Data;
 using LogiTrack.DTOs;
 using LogiTrack.Models;
@@ -20,27 +21,56 @@ public class OrderController : ControllerBase
     }
 
     // GET: api/orders
-    // Any authenticated user can view orders.
+    // Retrieve orders using a database projection.
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Order>>> GetOrders()
+    public async Task<ActionResult<IEnumerable<OrderResponse>>> GetOrders()
     {
         var orders = await _context.Orders
-            .Include(order => order.Items)
             .AsNoTracking()
+            .Select(order => new OrderResponse
+            {
+                OrderId = order.OrderId,
+                CustomerName = order.CustomerName,
+                DatePlaced = order.DatePlaced,
+
+                Items = order.Items.Select(item =>
+                    new OrderItemResponse
+                    {
+                        ItemId = item.ItemId,
+                        Name = item.Name,
+                        Quantity = item.Quantity,
+                        Location = item.Location
+                    }).ToList()
+            })
             .ToListAsync();
 
         return Ok(orders);
     }
 
     // GET: api/orders/{id}
-    // Any authenticated user can view a specific order.
+    // Retrieve one order using a database projection.
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<Order>> GetOrderById(int id)
+    public async Task<ActionResult<OrderResponse>> GetOrderById(int id)
     {
         var order = await _context.Orders
-            .Include(order => order.Items)
             .AsNoTracking()
-            .FirstOrDefaultAsync(order => order.OrderId == id);
+            .Where(order => order.OrderId == id)
+            .Select(order => new OrderResponse
+            {
+                OrderId = order.OrderId,
+                CustomerName = order.CustomerName,
+                DatePlaced = order.DatePlaced,
+
+                Items = order.Items.Select(item =>
+                    new OrderItemResponse
+                    {
+                        ItemId = item.ItemId,
+                        Name = item.Name,
+                        Quantity = item.Quantity,
+                        Location = item.Location
+                    }).ToList()
+            })
+            .FirstOrDefaultAsync();
 
         if (order == null)
         {
@@ -78,8 +108,8 @@ public class OrderController : ControllerBase
         }
 
         var items = await _context.InventoryItems
-            .Where(item => distinctIds.Contains(item.ItemId))
-            .ToListAsync();
+           .Where(item => distinctIds.Contains(item.ItemId))
+           .ToListAsync();
 
         if (items.Count != distinctIds.Count)
         {
@@ -116,7 +146,9 @@ public class OrderController : ControllerBase
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> DeleteOrder(int id)
     {
-        var order = await _context.Orders.FindAsync(id);
+        var order = await _context.Orders
+            .Include(order => order.Items)
+            .FirstOrDefaultAsync(order => order.OrderId == id);
 
         if (order == null)
         {
