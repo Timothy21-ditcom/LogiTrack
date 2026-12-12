@@ -1,11 +1,13 @@
 using LogiTrack.Models;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace LogiTrack.Data;
 
-public class LogiTrackContext : DbContext
+public class LogiTrackContext : IdentityDbContext<ApplicationUser>
 {
-    public LogiTrackContext(DbContextOptions<LogiTrackContext> options)
+    public LogiTrackContext(
+        DbContextOptions<LogiTrackContext> options)
         : base(options)
     {
     }
@@ -18,7 +20,6 @@ public class LogiTrackContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
-        // Configure the many-to-many relationship.
         modelBuilder.Entity<Order>()
             .HasMany(order => order.Items)
             .WithMany()

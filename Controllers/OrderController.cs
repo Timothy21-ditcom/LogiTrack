@@ -1,6 +1,7 @@
 using LogiTrack.Data;
 using LogiTrack.DTOs;
 using LogiTrack.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,6 +9,7 @@ namespace LogiTrack.Controllers;
 
 [ApiController]
 [Route("api/orders")]
+[Authorize]
 public class OrderController : ControllerBase
 {
     private readonly LogiTrackContext _context;
@@ -18,6 +20,7 @@ public class OrderController : ControllerBase
     }
 
     // GET: api/orders
+    // Any authenticated user can view orders.
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Order>>> GetOrders()
     {
@@ -30,6 +33,7 @@ public class OrderController : ControllerBase
     }
 
     // GET: api/orders/{id}
+    // Any authenticated user can view a specific order.
     [HttpGet("{id:int}")]
     public async Task<ActionResult<Order>> GetOrderById(int id)
     {
@@ -50,6 +54,7 @@ public class OrderController : ControllerBase
     }
 
     // POST: api/orders
+    // Any authenticated user can create an order.
     [HttpPost]
     public async Task<ActionResult<Order>> CreateOrder(
         CreateOrderRequest request)
@@ -62,7 +67,6 @@ public class OrderController : ControllerBase
             });
         }
 
-        // Prevent duplicate inventory IDs in the same request.
         var distinctIds = request.ItemIds.Distinct().ToList();
 
         if (distinctIds.Count != request.ItemIds.Count)
@@ -73,12 +77,10 @@ public class OrderController : ControllerBase
             });
         }
 
-        // Retrieve existing inventory records.
         var items = await _context.InventoryItems
             .Where(item => distinctIds.Contains(item.ItemId))
             .ToListAsync();
 
-        // Ensure every submitted ID exists.
         if (items.Count != distinctIds.Count)
         {
             var foundIds = items.Select(item => item.ItemId).ToList();
@@ -109,11 +111,12 @@ public class OrderController : ControllerBase
     }
 
     // DELETE: api/orders/{id}
+    // Only Managers can delete orders.
+    [Authorize(Roles = "Manager")]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> DeleteOrder(int id)
     {
-        var order = await _context.Orders
-            .FindAsync(id);
+        var order = await _context.Orders.FindAsync(id);
 
         if (order == null)
         {
